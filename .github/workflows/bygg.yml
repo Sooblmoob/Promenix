@@ -1,0 +1,41 @@
+name: Bygg Promenix
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  iphone:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx cap add ios
+      - run: python3 prepare_ios.py
+      - run: npx cap sync ios
+      - name: Bygg appen
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee bygglogg.txt
+      - name: Packa installationsfilen
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry Promenix.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Promenix-iPhone
+          path: Promenix.ipa
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: bygglogg
+          path: bygglogg.txt
+          if-no-files-found: ignore

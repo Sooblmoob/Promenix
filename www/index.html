@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Promenix</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2a424b">
+<style>
+@font-face{font-family:"Familjen Grotesk";src:url(font.woff2) format("woff2");font-weight:400 700;font-display:block}
+:root{color-scheme:light;--ink:#14261b;--mut:#506157;--line:#d5ddd7;--soft:#edf2ee;--sea:#2c628e;
+--s:14px;--m:16px;--l:20px;--xl:34px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:var(--sea);color:var(--ink);font:400 var(--m)/1.45 "Familjen Grotesk",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+h1,h2,p,ol,ul{margin:0;padding:0}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;white-space:nowrap;min-height:44px;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<script src="capacitor.js"></script><script src="vt.js"></script>
+
+<style>
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab}
+canvas:focus-visible{outline:3px solid #fff;outline-offset:-4px}
+.tools{position:fixed;right:max(12px,env(safe-area-inset-right,0px));top:max(12px,env(safe-area-inset-top,0px));display:grid;border-radius:12px;overflow:hidden;background:#fff}
+.tools button{width:46px;height:46px;display:grid;place-items:center}
+.tools button+button{border-top:1px solid var(--line)}
+.tools button:focus-visible{outline-offset:-4px}
+.tools svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#credit{position:fixed;left:max(14px,env(safe-area-inset-left,0px));top:max(12px,env(safe-area-inset-top,0px));color:#fff;font-size:12px;line-height:1.3;text-shadow:0 0 3px rgb(20 30 26/.9);pointer-events:none}
+#tip{position:fixed;left:0;top:0;background:var(--ink);color:#fff;padding:9px 13px;border-radius:9px;font-size:var(--s);line-height:1.35;pointer-events:none;max-width:230px}
+</style>
+<canvas id="map" tabindex="0" role="img" aria-label="Karta över södra Skåne med dina promenader. Flytta med piltangenterna, zooma med plus och minus."></canvas>
+<div class="tools">
+  <button id="zin" aria-label="Zooma in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="zout" aria-label="Zooma ut"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+  <button id="fit" aria-label="Visa alla promenader, eller din plats under inspelning"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+</div>
+<p id="credit" hidden>OpenFreeMap © OpenMapTiles<br>© OpenStreetMap</p>
+<div id="tip" role="status" hidden></div>
+
+<style>
+#panel{position:fixed;left:0;right:0;bottom:0;background:#fff;border-radius:18px 18px 0 0;padding:18px max(18px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;max-height:72%}
+#head{display:block}
+h1{font-size:var(--xl);line-height:1.05;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#sub{color:var(--mut);margin-top:5px}
+#key{margin-top:16px}
+#key i{display:block;height:8px;border-radius:4px}
+#key div{display:flex;justify-content:space-between;font-size:var(--s);color:var(--mut);margin-top:6px}
+.acts{display:flex;gap:10px;margin-top:12px}
+.acts button{padding:0 15px;border-radius:11px;font-weight:600;min-height:48px;background:var(--soft)}
+.acts .go{background:var(--ink);color:#fff;flex:1 0 auto}
+.acts .go:active{background:#26402f}
+.links{display:flex;gap:26px}
+.acts .go.on{background:#b3243f}
+.txt{text-decoration:underline;text-underline-offset:3px;padding:0;text-align:left;align-self:flex-start;color:var(--ink)}
+#list{list-style:none;overflow-y:auto;margin:12px -8px 0;border-top:1px solid var(--line);flex:1 1 auto;-webkit-overflow-scrolling:touch}
+#list li{display:flex;align-items:center;border-radius:9px}
+#list li[aria-current=true]{background:var(--soft)}
+#list .w{flex:1;text-align:left;padding:9px 8px;white-space:normal;line-height:1.3}
+#list .w span{display:block;color:var(--mut);font-size:var(--s)}
+#list .w b{font-weight:600}
+#list .x{padding:0 12px;color:var(--mut);font-size:var(--s)}
+#list :focus-visible{outline-offset:-3px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top,0px));background:var(--ink);color:#fff;border-radius:11px;padding:4px 8px 4px 16px;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 150px);z-index:5;min-height:46px;line-height:1.3}
+#toast button{padding:0 10px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+#toast button:focus-visible{outline-color:#fff}
+@media(min-width:760px){#panel{right:auto;left:18px;bottom:18px;width:370px;border-radius:18px;max-height:calc(100% - 36px);padding:20px}}
+@media(max-width:350px){.acts{flex-wrap:wrap}.acts button{flex:1 0 auto}h1{font-size:28px}}
+</style>
+<section id="panel" aria-label="Dina promenader">
+  <div id="head">
+    <h1 id="big">Var har du gått?</h1>
+    <p id="sub">Kartan ligger i dimma tills du går där. Starta när du går ut.</p>
+  </div>
+  <div id="key"><i></i><div><span>1 gång</span><span>13+ gånger</span></div></div>
+  <ul id="list" hidden></ul>
+  <div class="acts">
+    <button class="go" id="go">Starta promenad</button>
+    <button id="more">Visa exempel</button>
+  </div>
+  <div class="links"><button class="txt" id="add">Läs in fil</button><button class="txt" id="help">Hjälp</button></div>
+</section>
+<input type="file" id="file" multiple hidden>
+<div id="toast" role="status" hidden><span></span><button hidden></button></div>
+
+<style>
+dialog{border:0;border-radius:18px;padding:22px;width:min(460px,calc(100% - 28px));max-height:calc(100% - 40px);overflow-y:auto;color:var(--ink);background:#fff}
+dialog::backdrop{background:rgb(16 34 50/.6)}
+dialog h2{font-size:var(--l);line-height:1.2;font-weight:600}
+dialog p{margin-top:10px}
+dialog ol{padding-left:22px;margin-top:10px}
+dialog li{margin-top:8px;padding-left:4px}
+dialog h2+*{margin-top:10px}
+dialog .part{margin-top:24px}
+dialog a{color:inherit;text-underline-offset:3px}
+.note{color:var(--mut);font-size:var(--s)}
+dialog .ok{background:var(--ink);color:#fff;border-radius:11px;padding:0 20px;min-height:48px;font-weight:600;margin-top:22px;width:100%}
+</style>
+<dialog id="dlg" aria-labelledby="dt">
+  <h2 id="dt">Så fungerar Promenix</h2>
+  <p>Tryck på Starta promenad när du går ut och välj Tillåt när appen används. Slå sedan på exakt plats om telefonen frågar. Du kan låsa skärmen, men stäng inte appen genom att svepa bort den.</p>
+  <p>Tryck på Avsluta när du är framme. Om du åker buss eller bil en bit räknas den sträckan inte.</p>
+  <h2 class="part">Hitta nya vägar</h2>
+  <p>Gula vägar har du gått en gång. Färgen tonar sedan genom grönt, blått, lila och rosa till orange, som betyder 13 gånger eller fler. Kartan ligger i dimma tills du går där. Vatten och parker syns alltid. Tryck på ett streck för att se när du var där senast.</p>
+  <h2 class="part">Var promenaderna sparas</h2>
+  <p>Bara i din telefon. En kopia läggs i appen Filer, under Promenix, varje gång något ändras. Du kan läsa in den igen med Läs in fil, tillsammans med GPX-filer och Tidslinje från Google Maps.</p>
+  <p>Kartans detaljer hämtas från OpenFreeMap för det område du tittar på, och sparas i telefonen. Dina promenader skickas inte dit.</p>
+  <p class="note">Kartdata © OpenStreetMap, © OpenMapTiles, via OpenFreeMap. Kustlinje från geoBoundaries, höjder från AWS Terrain Tiles, tätorter från Natural Earth.</p>
+  <button class="ok" id="close">Stäng</button>
+</dialog>
+
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('map'),cx=cv.getContext('2d');
+const LON=12.35,LAT=55.2,KY=111320,KX=KY*Math.cos(55.55*Math.PI/180);
+const px=(lo)=>(lo-LON)*KX,py=la=>-(la-LAT)*KY;
+/* färgskala: gul, grön, blå, lila, rosa, orange, blandad i OKLab så att mellantonerna håller sig klara */
+const STOPS=['#ffe04a','#6fd66b','#3fb0f2','#9b7cf8','#ff66b0','#ff8a2a'];
+const lab=h=>{const [r,g,b]=[1,3,5].map(i=>{const v=parseInt(h.slice(i,i+2),16)/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}),l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),q=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);
+  return [.2104542553*l+.793617785*m-.0040720468*q,1.9779984951*l-2.428592205*m+.4505937099*q,.0259040371*l+.7827717662*m-.808675766*q]};
+const rgb=([L,a,b])=>{const l=(L+.3963377774*a+.2158037573*b)**3,m=(L-.1055613458*a-.0638541728*b)**3,q=(L-.0894841775*a-1.291485548*b)**3;
+  return 'rgb('+[4.0767416621*l-3.3077115913*m+.2309699292*q,-1.2684380046*l+2.6097574011*m-.3413193965*q,-.0041960863*l-.7034186147*m+1.707614701*q].map(v=>Math.round(255*Math.max(0,Math.min(1,v<=.0031308?12.92*v:1.055*Math.max(0,v)**(1/2.4)-.055)))).join(' ')+')'};
+const SL=STOPS.map(lab),heat=v=>{const t=Math.max(0,Math.min(1,v))*(SL.length-1),i=Math.min(SL.length-2,Math.floor(t)),u=t-i;return rgb(SL[i].map((x,j)=>x+(SL[i+1][j]-x)*u))};
+/* 1 gång = 0, 13 gånger = 1. Logaritmiskt, så att de första gångerna syns mest */
+const level=n=>Math.log(Math.min(13,Math.max(1,n)))/Math.log(13);
+const NB=48,BIN=Array.from({length:NB},(_,i)=>({c:heat(i/(NB-1)),w:3.6+1.6*i/(NB-1)}));
+const nf=new Intl.NumberFormat('sv-SE',{maximumFractionDigits:1}),n0=new Intl.NumberFormat('sv-SE',{maximumFractionDigits:0});
+const km=m=>(m>=1e5?n0:nf).format(m/1000)+' km';
+const day=(t,y)=>new Date(t).toLocaleDateString('sv-SE',{weekday:y?undefined:'long',day:'numeric',month:'long',year:new Date(t).getFullYear()===new Date().getFullYear()?undefined:'numeric'});
+
+/* ---------- karta ---------- */
+/* varje yta har två färger: klar där du gått, och dimma annars. Vattnet är alltid klart */
+const FILL=[['s6','#275a84'],['s12','#225178'],['s22','#1d486c'],['land','#5b7746','#2a424b'],['h25','#53703f','#29404a'],['h60','#4a673b','#273e47'],['h100','#406037','#263b44'],['h140','#385633','#243841'],['town','#80705f','#314a53'],['lake','#2c6a9a']];
+const TOWNS=[['Malmö',13.0007,55.6005,3],['Lund',13.1932,55.7058,3],['Trelleborg',13.1569,55.3825,2],['Ystad',13.8204,55.4397,3],['Landskrona',12.86,55.8708,2],['Eslöv',13.3039,55.8393,2],['Staffanstorp',13.2064,55.6428,1],['Höllviken',12.9558,55.4098,1],['Lomma',13.0785,55.6724,1],['Svedala',13.2352,55.5079,1],['Skurup',13.5019,55.4784,2],['Sjöbo',13.7062,55.6314,2],['Hörby',13.6609,55.8524,1],['Höör',13.5385,55.9344,1],['Tomelilla',13.9546,55.5429,1],['Simrishamn',14.325,55.5565,2],['Vellinge',13.0197,55.4712,1],['Oxie',13.0961,55.5401,1],['Kävlinge',13.1102,55.7919,1],['Veberöd',13.4833,55.6333,1],['Köpenhamn',12.56,55.68,2]];
+const ptr=new Map();let layers=[],dpr=1,W=0,H=0,V={x:px(13.12),y:py(55.6),k:.012},paths=[],hi=null,all=null,raf=0,bgT=0;
+const MINK=.0045,MAXK=2.6;
+function pad(){const r=$('panel').getBoundingClientRect();return W>=760?{l:r.right,t:0,r:0,b:0}:{l:0,t:0,r:0,b:H-r.top}}
+function draw(){raf=0;
+  need();const mv=!bgV||bgV.x!==V.x||bgV.y!==V.y||bgV.k!==V.k,now=performance.now();
+  if(!bgV||bgV.w!==W*1.24||bgV.h!==H*1.24||dirty&&!ptr.size||mv&&now-idle>200&&(!ptr.size||now-idle>450)){paintBg();idle=performance.now()}
+  else if(mv||dirty){clearTimeout(bgT);bgT=setTimeout(()=>{idle=0;paint()},130)}
+  cx.setTransform(dpr,0,0,dpr,0,0);cx.fillStyle='#2c6a9a';cx.fillRect(0,0,W,H);
+  const s=V.k*dpr;cx.setTransform(s,0,0,s,(W/2-V.x*V.k)*dpr,(H/2-V.y*V.k)*dpr);
+  if(bgV.x!==V.x||bgV.y!==V.y||bgV.k!==V.k)for(const l of layers){cx.fillStyle=l.fog;cx.fill(l.p,'evenodd')}
+  cx.drawImage(bg,bgV.x-bgV.w/2/bgV.k,bgV.y-bgV.h/2/bgV.k,bgV.w/bgV.k,bgV.h/bgV.k);
+  cx.lineCap=cx.lineJoin='round';
+  const z=Math.max(.7,Math.min(1.75,.7+Math.log2(V.k/.012)*.17));
+  const glow=(p,w)=>{cx.strokeStyle='rgb(16 28 24/.16)';cx.lineWidth=(w*z+4)/V.k;cx.stroke(p);cx.lineWidth=(w*z+2)/V.k;cx.stroke(p)};
+  if(all){glow(all,4);paths.forEach((p,i)=>{if(p){cx.strokeStyle=BIN[i].c;cx.lineWidth=BIN[i].w*z/V.k;cx.stroke(p)}})}
+  if(hi){cx.save();cx.setTransform(dpr,0,0,dpr,0,0);cx.fillStyle='rgb(26 44 40/.55)';cx.fillRect(0,0,W,H);cx.restore();cx.strokeStyle='#fff';cx.lineWidth=5*z/V.k;cx.stroke(hi)}
+  if(liveP){glow(liveP,5);cx.strokeStyle='#fff';cx.lineWidth=5*z/V.k;cx.stroke(liveP)}
+  if(pos){cx.fillStyle='#fff';cx.beginPath();cx.arc(pos[0],pos[1],11/V.k,0,7);cx.fill();cx.fillStyle='#1167d8';cx.beginPath();cx.arc(pos[0],pos[1],7.5/V.k,0,7);cx.fill()}
+  cx.setTransform(dpr,0,0,dpr,0,0);cx.textAlign='center';cx.textBaseline='middle';
+  const lv=V.k<.009?3:V.k<.02?2:1,used=[];
+  if(V.k<.075)for(const [n,lo,la,p] of [...TOWNS].sort((a,b)=>b[3]-a[3])){if(p<lv)continue;
+    const x=W/2+(px(lo)-V.x)*V.k,y=H/2+(py(la)-V.y)*V.k;if(x<-50||y<-20||x>W+50||y>H+20)continue;
+    cx.font=(p===3?600:500)+' '+(p===3?19:p===2?16:14)+'px "Familjen Grotesk",system-ui,sans-serif';
+    const w=cx.measureText(n).width/2+6;if(used.some(u=>Math.abs(u[0]-x)<u[2]+w&&Math.abs(u[1]-y)<21))continue;used.push([x,y,w]);
+    cx.lineWidth=3;cx.lineJoin='round';cx.strokeStyle='rgb(24 42 30/.45)';cx.strokeText(n,x,y);cx.fillStyle='#fff';cx.fillText(n,x,y)}
+  if(V.k>=.045){const seen=new Set();cx.font='500 14px "Familjen Grotesk",system-ui,sans-serif';
+    const L=[];for(const t of tiles.values())if(t.ok&&t.z>=12)for(const [n,a,b,c,rk] of t.places){if(seen.has(n)||V.k<.6&&!/suburb|village/.test(c))continue;seen.add(n);
+      const x0=tx0(t.x,t.z),y0=ty0(t.y,t.z);L.push([n,x0+(tx0(t.x+1,t.z)-x0)*a/t.ext,y0+(ty0(t.y+1,t.z)-y0)*b/t.ext,rk])}
+    for(const [n,a,b] of L.sort((p,q)=>p[3]-q[3])){const x=W/2+(a-V.x)*V.k,y=H/2+(b-V.y)*V.k;if(x<-40||y<-10||x>W+40||y>H+10)continue;
+      const w=cx.measureText(n).width/2+14;if(used.some(u=>Math.abs(u[0]-x)<u[2]+w&&Math.abs(u[1]-y)<44))continue;used.push([x,y,w]);
+      cx.lineWidth=3;cx.strokeStyle='rgb(24 32 30/.5)';cx.strokeText(n,x,y);cx.fillStyle='#fff';cx.fillText(n,x,y)}}
+}
+const paint=()=>{raf||(raf=requestAnimationFrame(draw))};
+function clamp(){V.k=Math.max(MINK,Math.min(MAXK,V.k));V.x=Math.max(px(12.4),Math.min(px(14.4),V.x));V.y=Math.max(py(55.93),Math.min(py(55.22),V.y))}
+function size(){dpr=Math.min(3,devicePixelRatio||1);const w=innerWidth,h=innerHeight;W=w;H=h;cv.width=w*dpr;cv.height=h*dpr;paint()}
+function zoom(f,x=W/2,y=H/2){const wx=V.x+(x-W/2)/V.k,wy=V.y+(y-H/2)/V.k;V.k*=f;clamp();V.x=wx-(x-W/2)/V.k;V.y=wy-(y-H/2)/V.k;clamp();hideTip();paint()}
+function frame(b,maxk=.35){const p=pad(),w=W-p.l-p.r-56,h=H-p.t-p.b-70;
+  V.k=Math.min(maxk,w/Math.max(60,b[2]-b[0]),h/Math.max(60,b[3]-b[1]));clamp();
+  V.x=(b[0]+b[2])/2-((p.l-p.r)/2)/V.k;V.y=(b[1]+b[3])/2+((p.b-p.t)/2)/V.k;clamp();hideTip();paint()}
+const HOME=[px(12.86),py(55.75),px(13.3),py(55.5)];
+
+/* ---------- detaljer: ytor och hus från OpenStreetMap, utan gator ---------- */
+const PLANET='https://tiles.openfreemap.org/planet',CIRC=40075016.7*Math.cos(55.55*Math.PI/180);
+const LC={farmland:'f',grass:'grass',wood:'wood',wetland:'grass',sand:'sand'},PARK=/^(park|garden|recreation_ground|village_green|golf_course|cemetery|allotments)$/;
+const LU={};for(const [k,l] of [['town','residential suburb quarter neighbourhood school kindergarten university college hospital'],['ind','commercial retail industrial garages railway military quarry'],['park','cemetery theme_park zoo'],['grass','pitch stadium track playground']])for(const n of l.split(' '))LU[n]=k;
+const tiles=new Map();let tmpl=null,tmplP=null,loading=0;
+const tx0=(x,z)=>px(x/2**z*360-180),ty0=(y,z)=>py(Math.atan(Math.sinh(Math.PI*(1-2*y/2**z)))*180/Math.PI);
+function template(){return tmplP||(tmplP=(async()=>{let c=null;try{c=JSON.parse(localStorage.gattTiles||'null')}catch(e){}
+  if(c&&Date.now()-c.t<5*864e5)return c.u;
+  try{const j=await(await fetch(PLANET)).json(),u=j.tiles[0];try{localStorage.gattTiles=JSON.stringify({u,t:Date.now()})}catch(e){}return u}catch(e){if(c)return c.u;tmplP=null;throw e}})())}
+function parse(buf){const v=new MVT.VectorTile(new MVT.Pbf(new Uint8Array(buf))).layers,by=new Map(),places=[];let ext=4096;
+  const put=(key,g)=>{let p=by.get(key);p||by.set(key,p=new Path2D());for(const r of g){r.forEach((q,i)=>i?p.lineTo(q.x,q.y):p.moveTo(q.x,q.y));p.closePath()}};
+  const each=(n,f)=>{const l=v[n];if(!l)return;ext=l.extent;for(let i=0;i<l.length;i++){const t=l.feature(i);f(t,t.properties)}};
+  const mix=g=>{const q=g[0][0],e=g[0][Math.floor(g[0].length/2)];return Math.abs((q.x*73856093)^(e.y*19349663)^(g[0].length*83492791))};
+  each('landuse',(t,p)=>{if(t.type===3&&LU[p.class])put(LU[p.class],t.loadGeometry())});
+  each('landcover',(t,p)=>{if(t.type!==3)return;const c=LC[p.class];if(!c)return;const g=t.loadGeometry();put(c==='f'?(mix(g)%2?'fa':'fb'):c==='grass'&&PARK.test(p.subclass||'')?'park':c,g)});
+  each('park',(t,p)=>{if(t.type===3&&/park|garden/.test(p.class||''))put('park',t.loadGeometry())});
+  each('water',(t,p)=>{if(t.type===3&&p.brunnel!=='tunnel')put('water',t.loadGeometry())});
+  each('waterway',(t,p)=>{if(t.type!==2||p.brunnel==='tunnel')return;const k=/river|canal/.test(p.class)?'river':'stream';let q=by.get(k);q||by.set(k,q=new Path2D());for(const r of t.loadGeometry())r.forEach((a,i)=>i?q.lineTo(a.x,a.y):q.moveTo(a.x,a.y))});
+  each('building',(t,p)=>{if(t.type===3&&!p.hide_3d)put('roof',t.loadGeometry())});
+  each('place',(t,p)=>{if(t.type===1&&/suburb|quarter|neighbourhood|village|hamlet/.test(p.class)&&p.name){const q=t.loadGeometry()[0][0];places.push([p['name:sv']||p.name,q.x,q.y,p.class,p.rank||9])}});
+  return {by,places,ext}}
+async function getTile(t){loading++;try{const key=[t.z,t.x,t.y].join('/');let hit=await tx('readonly',s=>s.get(key),'t'),b=hit?.b;
+    if(!b||Date.now()-hit.t>60*864e5){try{const u=(await template()).replace('{z}',t.z).replace('{x}',t.x).replace('{y}',t.y),r=await fetch(u);if(!r.ok)throw 0;b=await r.arrayBuffer();tx('readwrite',s=>s.put({b,t:Date.now()},key),'t')}catch(e){if(!b)throw e}}
+    Object.assign(t,parse(b));t.ok=true;dirty=true;paint()}catch(e){t.fail=Date.now()}finally{loading--}}
+function wanted(){if(V.k<.017)return[];const z=Math.max(10,Math.min(14,Math.ceil(Math.log2(CIRC*V.k/560)))),n=2**z,l=[];
+  const x2l=x=>(x/KX+LON+180)/360*n,y2t=y=>{const a=(LAT-y/KY)*Math.PI/180;return (1-Math.asinh(Math.tan(a))/Math.PI)/2*n};
+  const a=Math.floor(x2l(V.x-W/2/V.k)),b=Math.floor(x2l(V.x+W/2/V.k)),c=Math.floor(y2t(V.y-H/2/V.k)),d=Math.floor(y2t(V.y+H/2/V.k));
+  for(let x=a;x<=b;x++)for(let y=c;y<=d;y++)l.push([z,x,y]);const mx=(a+b)/2,my=(c+d)/2;return l.sort((p,q)=>Math.hypot(p[1]-mx,p[2]-my)-Math.hypot(q[1]-mx,q[2]-my))}
+function need(){const w=wanted();for(const [z,x,y] of w){const k=z+'/'+x+'/'+y;let t=tiles.get(k);
+    if(t){tiles.delete(k);tiles.set(k,t);if(t.fail&&Date.now()-t.fail>15e3){t.fail=0;getTile(t)}continue}
+    if(loading>5)continue;t={z,x,y,ok:false};tiles.set(k,t);getTile(t)}
+  while(tiles.size>Math.max(70,w.length*2))tiles.delete(tiles.keys().next().value);
+  if(w.some(q=>!tiles.has(q.join('/')))&&!needT)needT=setTimeout(()=>{needT=0;need()},250);return w}
+let needT=0,dirty=true,bgV=null,idle=0;const bg=document.createElement('canvas'),bx=bg.getContext('2d');
+/* dimman lättar runt gångna vägar: en mjuk mask i låg upplösning */
+const FOG='#2a424b',LIT='#80705f',mk=document.createElement('canvas'),mx=mk.getContext('2d'),lit=document.createElement('canvas'),lx=lit.getContext('2d');
+function clear(w,h,D,paths){const q=.3*D,s=V.k*q,R0=Math.max(34/V.k,185);mk.width=Math.ceil(w*q);mk.height=Math.ceil(h*q);mx.setTransform(s,0,0,s,(w/2-V.x*V.k)*q,(h/2-V.y*V.k)*q);mx.lineCap=mx.lineJoin='round';
+  const N=14;for(let i=0;i<N;i++){const t=1-(i+.5)/N;mx.strokeStyle=`rgb(0 0 0/${.06+.3*(1-t)})`;mx.lineWidth=2*R0*(.2+.8*t);for(const p of paths)mx.stroke(p)}
+  lx.setTransform(1,0,0,1,0,0);lx.globalCompositeOperation='destination-in';lx.imageSmoothingQuality='high';lx.drawImage(mk,0,0,lit.width,lit.height);lx.globalCompositeOperation='source-over'}
+const SURF=[['fa','#6b8347'],['fb','#5d7a43'],['grass','#5f8a4c'],['sand','#bfb083'],['roof','#9b7463'],['park','#62a054','#3d6b4e'],['wood','#41733f','#335d48']];
+function ground(x,groups,fogged,X,Y,s){for(const g of groups){const T=g.map(([t])=>{const x0=tx0(t.x,t.z),y0=ty0(t.y,t.z);return {t,x0,y0,a:(tx0(t.x+1,t.z)-x0)/t.ext,b:(ty0(t.y+1,t.z)-y0)/t.ext}});
+    const each=f=>{for(const q of T){x.setTransform(s*q.a,0,0,s*q.b,X+q.x0*s,Y+q.y0*s);f(q.t,q.a*V.k)}};
+    x.fillStyle=fogged?FOG:LIT;each((t,u)=>{const e=.6/u;x.fillRect(-e,-e,t.ext+2*e,t.ext+2*e)});
+    for(const [k,c,d] of SURF){if(fogged&&!d)continue;x.fillStyle=fogged?d:c;each(t=>{const p=t.by.get(k);p&&x.fill(p)})}
+    x.fillStyle=x.strokeStyle='#2c6a9a';x.lineCap=x.lineJoin='round';each((t,u)=>{let p=t.by.get('water');p&&x.fill(p);if((p=t.by.get('river'))){x.lineWidth=Math.max(1.4,7*V.k)/u;x.stroke(p)}})}}
+/* bakgrunden ritas skarpt till en egen yta, som bara flyttas medan man drar */
+function paintBg(){const M=1.24,w=W*M,h=H*M,D=Math.min(dpr,2.5);if(bg.width!==Math.round(w*D)||bg.height!==Math.round(h*D)){bg.width=Math.round(w*D);bg.height=Math.round(h*D)}
+  const s=V.k*D,X=(w/2-V.x*V.k)*D,Y=(h/2-V.y*V.k)*D;bx.setTransform(1,0,0,1,0,0);  const on=[],want=new Set(wanted().map(q=>q.join('/')));
+  for(const t of tiles.values())if(t.ok&&V.k>=.017){const cur=want.has(t.z+'/'+t.x+'/'+t.y);if(!cur&&(t.z>=14||!want.size))continue;on.push([t,cur?1:0])}
+  on.sort((a,b)=>a[1]-b[1]||a[0].z-b[0].z);
+  const groups=[on.filter(o=>!o[1]&&[...want].some(k=>{const q=k.split('/').map(Number),d=q[0]-o[0].z;return !tiles.get(k)?.ok&&d>0&&q[1]>>d===o[0].x&&q[2]>>d===o[0].y})),on.filter(o=>o[1])];
+  if(lit.width!==bg.width||lit.height!==bg.height){lit.width=bg.width;lit.height=bg.height}
+  const some=[...(all?[all]:[]),...(liveP?[liveP]:[])];
+  for(const [x,fogged] of some.length?[[bx,true],[lx,false]]:[[bx,true]]){x.setTransform(1,0,0,1,0,0);x.fillStyle='#2c6a9a';x.fillRect(0,0,bg.width,bg.height);
+    x.setTransform(s,0,0,s,X,Y);for(const l of layers){x.fillStyle=fogged?l.fog:l.c;x.fill(l.p,'evenodd')}ground(x,groups,fogged,X,Y,s)}
+  if(some.length){clear(w,h,D,some);bx.setTransform(1,0,0,1,0,0);bx.drawImage(lit,0,0)}
+  $('credit').hidden=!on.length;
+  bgV={x:V.x,y:V.y,k:V.k,w,h};dirty=false}
+
+/* ---------- vägnät: närliggande GPS-spår slås ihop till samma väg ---------- */
+const R=17;let nodes=[],hash=new Map(),edges=new Map();
+const hk=(a,b)=>a*100003+b;
+function nearest(x,y,r=R){const a=Math.floor(x/R),b=Math.floor(y/R),q=Math.ceil(r/R);let best=null,bd=r*r;
+  for(let i=-q;i<=q;i++)for(let j=-q;j<=q;j++){const c=hash.get(hk(a+i,b+j));if(c)for(const n of c){const d=(n.x-x)**2+(n.y-y)**2;if(d<bd){bd=d;best=n}}}return best}
+function build(ws){nodes=[];hash=new Map();edges=new Map();
+  ws.forEach((w,wi)=>{w.fresh=0;for(const s of w.xy){let prev=null;
+    for(let i=0;i<s.length;i++){const [x,y]=s[i];let n=nearest(x,y);
+      if(!n){n={i:nodes.length,x,y,ax:x,ay:y,c:0,m:0,by:wi,w:-1,t:0};nodes.push(n);const k=hk(Math.floor(x/R),Math.floor(y/R));hash.has(k)?hash.get(k).push(n):hash.set(k,[n])}
+      if(n.w!==wi){n.w=wi;n.c++;n.t=Math.max(n.t,w.t||0)}
+      n.m++;const nx=n.x+(x-n.x)/n.m,ny=n.y+(y-n.y)/n.m;if((nx-n.ax)**2+(ny-n.ay)**2<49){n.x=nx;n.y=ny}
+      if(i&&n.by===wi)w.fresh+=Math.hypot(x-s[i-1][0],y-s[i-1][1]);
+      if(prev&&prev!==n){const k=Math.min(prev.i,n.i)+'_'+Math.max(prev.i,n.i);edges.has(k)||edges.set(k,[prev,n])}
+      prev=n}}});
+  /* små trianglar vid korsningar: ta bort den längsta sidan */
+  const nb=nodes.map(()=>new Set());for(const [a,b] of edges.values()){nb[a.i].add(b);nb[b.i].add(a)}
+  const D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  for(const [k,[a,b]] of [...edges])for(const c of nb[a.i])if(nb[b.i].has(c)&&D(a,b)>=D(a,c)&&D(a,b)>=D(b,c)){edges.delete(k);nb[a.i].delete(b);nb[b.i].delete(a);break}
+  /* jämna ut lägen och låt färgen tona över mellan olika mycket gångna vägar */
+  let P=nodes.map(n=>[n.x,n.y,level(n.c)]);
+  for(let it=0;it<9;it++)P=nodes.map((n,i)=>{const l=[...nb[i]],p=P[i];if(!l.length)return p;let v=0,x=0,y=0;for(const q of l){v+=P[q.i][2];x+=P[q.i][0];y+=P[q.i][1]}
+    const m=l.length,sm=m===2&&it<3?.5:0;return [p[0]*(1-sm)+x/m*sm,p[1]*(1-sm)+y/m*sm,p[2]*.5+v/m*.5]});
+  let len=0;for(const [a,b] of edges.values())len+=D(a,b);
+  paths=Array(NB).fill(null);all=new Path2D();
+  const run=(pts)=>{all.moveTo(pts[0][0],pts[0][1]);let last=-1;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],k=Math.round((a[2]+b[2])/2*(NB-1)),p=paths[k]||(paths[k]=new Path2D());
+    if(k!==last)p.moveTo(a[0],a[1]);p.lineTo(b[0],b[1]);all.lineTo(b[0],b[1]);last=k}};
+  const mid=(a,b)=>a.map((v,i)=>(v+b[i])/2);
+  nodes.forEach((n,i)=>{const p=P[i],l=[...nb[i]];
+    if(l.length===2){const a=mid(p,P[l[0].i]),b=mid(p,P[l[1].i]),o=[];for(let j=0;j<=5;j++){const t=j/5;o.push(p.map((c,q)=>(1-t)**2*a[q]+2*(1-t)*t*c+t*t*b[q]))}run(o)}
+    else for(const q of l){const m=mid(p,P[q.i]);run([p,mid(p,m),m])}});
+  if(!ws.length)all=null;dirty=true;return len}
+
+/* ---------- läsa filer ---------- */
+function clean(raw,gap){ // raw: segment av [lon,lat,ms]
+  const out=[];let all=0;
+  for(const seg of raw){let cur=[],last=null;const flush=()=>{if(cur.length>1)out.push(cur);cur=[]};
+    for(const [lo,la,t] of seg){if(!isFinite(lo)||!isFinite(la)||Math.abs(la)>90)continue;
+      const x=px(lo),y=py(la);if(last){const d=Math.hypot(x-last[0],y-last[1]);
+        if(d<8)continue;
+        const dt=t&&last[2]?(t-last[2])/1000:0;
+        if(d>gap||(dt>0&&d/dt>5&&d>25)){flush()}else all+=d}
+      last=[x,y,t];cur.push([x,y])}
+    flush()}
+  return {xy:out.map(s=>s.map((p,i)=>i&&i<s.length-1?[(s[i-1][0]+2*p[0]+s[i+1][0])/4,(s[i-1][1]+2*p[1]+s[i+1][1])/4]:p)),m:all}}
+function pack(raw,t,gap){const c=clean(raw,gap);if(c.m<80)return null;
+  const p=c.xy.map(enc),s=p.join('');let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;
+  return {id:'w'+(t||0).toString(36)+h.toString(36),t:t||0,m:Math.round(c.m),p}}
+function enc(s){let o='',a=0,b=0;const f=v=>{v=v<0?~(v<<1):v<<1;while(v>=32){o+=String.fromCharCode((32|v&31)+63);v>>=5}o+=String.fromCharCode(v+63)};
+  for(const [x,y] of s){const X=Math.round(x),Y=Math.round(y);f(X-a);f(Y-b);a=X;b=Y}return o}
+function dec(s){const r=[];let i=0,a=0,b=0;const g=()=>{let v=0,k=0,c;do{c=s.charCodeAt(i++)-63;v|=(c&31)<<k;k+=5}while(c>=32&&i<s.length);return v&1?~(v>>1):v>>1};
+  while(i<s.length){a+=g();b+=g();r.push([a,b])}return r}
+function gpx(txt){const d=new DOMParser().parseFromString(txt,'application/xml');if(d.getElementsByTagName('parsererror').length)throw 0;
+  const el=(n,t)=>[...n.getElementsByTagNameNS('*',t)];
+  const pts=(n,t)=>el(n,t).map(p=>[+p.getAttribute('lon'),+p.getAttribute('lat'),Date.parse(el(p,'time')[0]?.textContent)||0]);
+  const tr=[...el(d,'trk').map(t=>el(t,'trkseg').map(s=>pts(s,'trkpt'))),...el(d,'rte').map(r=>[pts(r,'rtept')])];
+  return tr.map(s=>pack(s,s.flat().find(p=>p[2])?.[2]||0,250)).filter(Boolean)}
+const geo=s=>{const m=String(s?.latLng??s??'').match(/(-?\d+(?:\.\d+)?)\D+?(-?\d+(?:\.\d+)?)/);return m&&[+m[2],+m[1]]};
+function timeline(txt){const j=JSON.parse(txt),a=Array.isArray(j)?j:j.semanticSegments;if(!Array.isArray(a))throw 0;
+  const tp=[],act=[];
+  for(const e of a){const s=Date.parse(e.startTime),f=Date.parse(e.endTime);
+    for(const p of e.timelinePath||[]){const g=geo(p.point);if(g)tp.push([...g,p.time?Date.parse(p.time):s+(+p.durationMinutesOffsetFromStartTime||0)*6e4])}
+    const c=e.activity?.topCandidate?.type;if(c&&/^(walking|on foot|running|hiking)$/i.test(c.replace('_',' ')))act.push([s,f,geo(e.activity.start),geo(e.activity.end)])}
+  tp.sort((p,q)=>p[2]-q[2]);
+  return act.map(([s,f,b,e])=>pack([[...(b?[[...b,s]]:[]),...tp.filter(p=>p[2]>s&&p[2]<f),...(e?[[...e,f]]:[])]],s,900)).filter(Boolean)}
+
+/* ---------- lagring ---------- */
+let walks=[],demo=false,mem=false;
+const idb=new Promise((ok,no)=>{try{const r=indexedDB.open('gatt',1);r.onupgradeneeded=()=>{r.result.createObjectStore('w',{keyPath:'id'});r.result.createObjectStore('t')};r.onsuccess=()=>ok(r.result);r.onerror=no}catch(e){no(e)}});
+idb.catch(()=>{mem=true});
+async function tx(mode,f,st='w'){try{const d=await idb;return await new Promise((ok,no)=>{const t=d.transaction(st,mode),q=f(t.objectStore(st));t.oncomplete=()=>ok(q?.result);t.onerror=t.onabort=()=>no(t.error)})}catch(e){if(st==='w')mem=true}}
+const row=w=>({id:w.id,t:w.t,m:w.m,p:w.p});
+const keep=async l=>{await tx('readwrite',s=>{l.forEach(w=>s.put(row(w)))});backup()};
+const lose=async id=>{await tx('readwrite',s=>s.delete(id));backup()};
+const cap=window.capacitorExports,native=!!cap?.Capacitor.isNativePlatform()||!!window.mockGeo;
+const Geo=window.mockGeo||(native?cap.registerPlugin('BackgroundGeolocation'):null),FS=native&&!window.mockGeo?cap.registerPlugin('Filesystem'):null;
+const FILE={path:'promenix-promenader.json',directory:'DOCUMENTS',encoding:'utf8'};
+let bt=0;function backup(){if(!FS||demo)return;clearTimeout(bt);bt=setTimeout(()=>FS.writeFile({...FILE,data:JSON.stringify({gatt:1,walks:walks.map(row)})}).catch(()=>{}),400)}
+const fromBackup=j=>(j?.gatt&&Array.isArray(j.walks)?j.walks:[]).filter(w=>w.id&&Array.isArray(w.p)).map(w=>({id:String(w.id),t:+w.t||0,m:+w.m||0,p:w.p.map(String)}));
+const live=w=>({...w,xy:w.p.map(dec)});
+
+/* ---------- gränssnitt ---------- */
+let open=false,sel=null,tt=0;
+function toast(m,act,fn){const t=$('toast'),b=t.lastElementChild;t.firstElementChild.textContent=m;b.hidden=!act;b.textContent=act||'';b.onclick=()=>{t.hidden=true;fn()};t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,act?7000:4500)}
+function bounds(l){const b=[1e9,1e9,-1e9,-1e9];for(const w of l)for(const s of w.xy)for(const [x,y] of s){if(x<b[0])b[0]=x;if(y<b[1])b[1]=y;if(x>b[2])b[2]=x;if(y>b[3])b[3]=y}return b}
+function fitAll(){walks.length?frame(bounds(walks)):frame(HOME)}
+const soft=(xy)=>{const o=new Path2D();for(let s of xy){for(let k=0;k<4;k++)s=s.map((p,i)=>i&&i<s.length-1?[(s[i-1][0]+2*p[0]+s[i+1][0])/4,(s[i-1][1]+2*p[1]+s[i+1][1])/4]:p);
+  s.forEach((p,i)=>i===0?o.moveTo(p[0],p[1]):i<s.length-1?o.quadraticCurveTo(p[0],p[1],(p[0]+s[i+1][0])/2,(p[1]+s[i+1][1])/2):o.lineTo(p[0],p[1]))}return o};
+function pick(id){sel=sel===id?null:id;hi=null;const w=walks.find(w=>w.id===sel);
+  if(w){hi=soft(w.xy);frame(bounds([w]))}
+  for(const li of $('list').children)li.setAttribute('aria-current',li.dataset.id===sel);paint()}
+function refresh(){walks.sort((a,b)=>a.t-b.t);const len=build(walks),n=walks.length;
+  if(sel&&!walks.some(w=>w.id===sel)){sel=null;hi=null}
+  if(!n)open=false;
+  $('big').textContent=n?km(len)+' olika vägar':'Var har du gått?';
+  $('sub').textContent=demo?'Påhittat exempel, inte dina promenader.':n?`${n0.format(n)} ${n===1?'promenad':'promenader'}, ${km(walks.reduce((s,w)=>s+w.m,0))} totalt.`:'Kartan ligger i dimma tills du går där. Starta när du går ut.';
+  $('more').textContent=demo?'Dölj exempel':n?(open?'Visa kartan':'Promenader'):'Visa exempel';
+  $('list').hidden=!open;
+  $('list').replaceChildren(...(open?[...walks].reverse():[]).map(w=>{const li=document.createElement('li');li.dataset.id=w.id;li.setAttribute('aria-current',w.id===sel);
+    const a=document.createElement('button'),b=document.createElement('b'),s=document.createElement('span'),x=document.createElement('button');
+    a.className='w';b.textContent=w.t?day(w.t).replace(/^./,c=>c.toUpperCase()):'Utan datum';
+    s.textContent=km(w.m)+(w.fresh>50?', varav '+km(Math.min(w.fresh,w.m))+' ny väg':', bara vägar du gått förut');a.append(b,s);a.onclick=()=>pick(w.id);
+    x.className='x';x.textContent='Ta bort';x.setAttribute('aria-label','Ta bort promenaden '+b.textContent);x.onclick=()=>del(w);li.append(a,x);return li}));
+  paint()}
+async function del(w){walks=walks.filter(v=>v!==w);refresh();await lose(w.id);
+  toast('Promenaden är borttagen.','Ångra',async()=>{walks.push(w);refresh();await keep([w])})}
+async function take(files){const add=[],bad=[];let dup=0;
+  for(const f of files){try{const t=await f.text(),r=/^\s*\{\s*"gatt"/.test(t)?fromBackup(JSON.parse(t)):/^\s*[\[{]/.test(t)?timeline(t):gpx(t);if(!r.length)bad.push(f.name);
+      for(const w of r)(!demo&&walks.some(v=>v.id===w.id))||add.some(v=>v.id===w.id)?dup++:add.push(live(w))}catch(e){bad.push(f.name)}}
+  if(add.length){if(demo){demo=false;walks=[]}walks.push(...add);sel=null;hi=null;refresh();fitAll();await keep(add)}
+  const fresh=add.reduce((s,w)=>s+w.fresh,0),b=add.length&&bounds(add);
+  if(bad.length)toast(`Hittade ingen promenad i ${bad.length===1?bad[0]:bad.length+' filer'}. Välj en GPX-fil eller en tidslinje från Google Maps.`);
+  else if(add.length)toast(mem?'Inlagt, men webbläsaren tillåter inte att det sparas.':b[2]<0||b[0]>px(14.45)||b[1]>0||b[3]<py(55.95)?'Inlagt, men promenaden ligger utanför kartan.':`${add.length===1?'Promenaden är inlagd':add.length+' promenader inlagda'}, ${km(fresh)} ny väg.`);
+  else if(dup)toast(dup===1?'Den promenaden finns redan.':'De promenaderna finns redan.')}
+
+/* exempel: påhittade promenader i Malmö */
+function example(){let s=7;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
+  const P=[[13.0087,55.5915],[13.0005,55.5953],[13.0010,55.6035],[13.0002,55.6063],[13.0007,55.6088],[13.0145,55.5945],[12.9925,55.5895],[12.9790,55.6030],[12.9795,55.6125],[12.9880,55.6035],[13.0230,55.6010],[13.0215,55.5880],[13.0330,55.5960],[12.9700,55.5930],[13.0090,55.5800]];
+  const T=[[0,1,2,3,4],[0,1,2],[0,1,6,1,0],[0,5,0],[0,1,2,9,7],[0,1,2,3],[5,0,1,2,3,4],[0,5,10,2,1,0],[7,8,3,2],[0,11,12,10,5],[0,14,6,1],[1,6,13,7,9],[0,1,2,9,7,8,4]],L=[0,0,1,1,1,0,3,3,5,5,2,2,4,0,1,6,6,7,8,9,10,11,12,0,1,5,3,0];
+  const now=Date.now();return L.map((r,i)=>{const pts=[];let c=null;const ang=.27;
+    for(const k of T[r]){const q=[px(P[k][0]),py(P[k][1])];if(c){const dx=q[0]-c[0],dy=q[1]-c[1],u=dx*Math.cos(ang)+dy*Math.sin(ang),v=-dx*Math.sin(ang)+dy*Math.cos(ang);
+        const st=Math.abs(u)>900?2:1,legs=[];for(let j=0;j<st;j++)legs.push([u/st,0],[0,v/st]);
+        for(const [a,b] of legs){const n=Math.ceil(Math.hypot(a,b)/10)||1;for(let j=0;j<n;j++){c=[c[0]+(a*Math.cos(ang)-b*Math.sin(ang))/n,c[1]+(a*Math.sin(ang)+b*Math.cos(ang))/n];pts.push([c[0]+13*Math.sin(c[1]/170)+(rnd()-.5)*4,c[1]+13*Math.sin(c[0]/210)+(rnd()-.5)*4])}}}
+      c=q}
+    let m=0;pts.forEach((p,j)=>{if(j)m+=Math.hypot(p[0]-pts[j-1][0],p[1]-pts[j-1][1])});
+    return {id:'ex'+i,t:now-(L.length-i)*2.6*864e5,m,p:[],xy:[pts]}})}
+
+$('key').firstElementChild.style.background=`linear-gradient(90deg,${BIN.map(b=>b.c)})`;
+$('add').onclick=()=>$('file').click();
+$('file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)take(f)};
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer.files.length)take([...e.dataTransfer.files])});
+$('more').onclick=()=>{if(demo){demo=false;walks=[];refresh();fitAll()}else if(walks.length){open=!open;if(!open){sel=null;hi=null}refresh();if(!open)fitAll()}else{demo=true;walks=example();refresh();fitAll()}};
+$('help').onclick=()=>$('dlg').showModal();$('close').onclick=()=>$('dlg').close();
+$('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};
+$('zin').onclick=()=>zoom(1.7);$('zout').onclick=()=>zoom(1/1.7);$('fit').onclick=()=>{if(rec&&pos){rec.follow=true;center();return}if(sel)pick(sel);fitAll()};
+
+/* ---------- inspelning ---------- */
+let rec=null,pos=null,liveP=null,busy=false,again=false,tick=0;
+const saveRec=()=>{try{rec?localStorage.gattRec=JSON.stringify({t:rec.t}):localStorage.removeItem('gattRec')}catch(e){}};
+async function drain(){if(!rec||!Geo)return;if(busy){again=true;return}busy=true;
+  try{for(;;){const {entries}=await Geo.getLocationLog({afterId:rec.id,limit:1000});if(!entries.length||!rec)break;
+      for(const e of entries){rec.id=e.id;rec.seen++;if(e.accuracy>500)rec.rough++;if(e.accuracy<=35&&e.time>=rec.t-15e3)rec.pts.push([e.longitude,e.latitude,e.time])}
+      if(entries.length<1000)break}}catch(e){}
+  busy=false;if(again){again=false;return drain()}showRec()}
+function showRec(){if(!rec)return;const c=clean([rec.pts],250);rec.m=c.m;liveP=soft(c.xy);dirty=true;
+  const l=rec.pts[rec.pts.length-1];if(l){const first=!pos;pos=[px(l[0]),py(l[1])];if(first||rec.follow)center()}
+  const min=Math.floor((Date.now()-rec.t)/6e4);$('big').textContent=km(rec.m);
+  $('sub').textContent=!rec.pts.length?(rec.rough>2?'Platsen är för ungefärlig. Slå på Exakt plats i Inställningar.':'Söker GPS …'):min<1?'Nyss startad.':min<60?`${min} min sedan start.`:`${Math.floor(min/60)} h ${min%60} min sedan start.`;paint()}
+function center(){const p=pad();V.k=Math.max(V.k,.28);clamp();V.x=pos[0]-((p.l-p.r)/2)/V.k;V.y=pos[1]+((p.b-p.t)/2)/V.k;clamp();paint()}
+function ui(){$('go').textContent=rec?'Avsluta och spara':'Starta promenad';$('go').classList.toggle('on',!!rec);$('more').hidden=!!rec;document.querySelector('.links').hidden=!!rec}
+function onLoc(l,err){if(err){if(err.code==='ALREADY_STARTED')return;
+    if(rec&&!rec.pts.length){rec=null;liveP=null;saveRec();clearInterval(tick);Geo.stop().catch(()=>{});ui();refresh()}
+    toast(err.code==='NOT_AUTHORIZED'?'Promenix får inte använda din plats.':'Telefonen hittar ingen plats just nu.',err.code==='NOT_AUTHORIZED'?'Inställningar':'',()=>Geo.openSettings());return}
+  if(document.visibilityState==='visible')drain()}
+const begin=()=>Geo.start({backgroundMessage:'Promenix spelar in din promenad.',backgroundTitle:'Promenix',distanceFilter:5,locationLog:true},onLoc);
+async function start(){if(!Geo){toast('Inspelning fungerar bara i appen på telefonen.');return}
+  if(demo){demo=false;walks=[]}open=false;sel=null;hi=null;pos=null;refresh();
+  try{await Geo.clearLocationLog()}catch(e){}
+  rec={t:Date.now(),id:0,pts:[],m:0,seen:0,rough:0,follow:true};saveRec();ui();showRec();clearInterval(tick);tick=setInterval(()=>document.visibilityState==='visible'&&drain(),15e3);
+  Promise.resolve(begin()).catch(e=>onLoc(null,e))}
+async function finish(){$('go').disabled=true;await Geo.stop().catch(()=>{});await drain();while(busy)await new Promise(r=>setTimeout(r,30));
+  const p=rec.pts,w=pack([p],p[0]?.[2]||rec.t,250);clearInterval(tick);rec=null;liveP=null;pos=null;dirty=true;$('go').disabled=false;ui();
+  if(w){const v=live(w);walks.push(v);refresh();await keep([v]);if(!mem){saveRec();Geo.clearLocationLog().catch(()=>{})}frame(bounds([v]));toast(`Promenaden är sparad, ${km(v.fresh)} ny väg.`)}
+  else{saveRec();refresh();fitAll();toast('Promenaden var för kort för att sparas.')}}
+async function resume(){if(!Geo)return;let o=null;try{o=JSON.parse(localStorage.gattRec||'null')}catch(e){}if(!o)return;
+  rec={t:o.t,id:0,pts:[],m:0,seen:0,rough:0,follow:true};ui();await drain();const last=rec.pts[rec.pts.length-1]?.[2]||rec.t;
+  if(Date.now()-last>20*6e4){await finish();return}
+  tick=setInterval(()=>document.visibilityState==='visible'&&drain(),15e3);Promise.resolve(begin()).catch(()=>{})}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')drain()});
+$('go').onclick=()=>rec?finish():start();
+
+/* gester */
+const hideTip=()=>{$('tip').hidden=true};
+function tap(x,y){const wx=V.x+(x-W/2)/V.k,wy=V.y+(y-H/2)/V.k,n=nearest(wx,wy,Math.min(1500,20/V.k)),t=$('tip');if(!n){hideTip();return}
+  t.textContent=(n.c===1?'Gått här en gång':`Gått här ${n.c} gånger`)+(n.t?`. ${n.c===1?'Det var':'Senast'} ${day(n.t,1)}.`:'.');t.hidden=false;
+  const r=t.getBoundingClientRect(),sx=W/2+(n.x-V.x)*V.k,sy=H/2+(n.y-V.y)*V.k;
+  t.style.transform=`translate(${Math.max(8,Math.min(W-r.width-8,sx-r.width/2))}px,${sy-r.height-16<8?sy+16:sy-r.height-16}px)`}
+let moved=0,lastTap=0;
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);if(ptr.size===1)moved=0;else moved=99};
+cv.onpointermove=e=>{const p=ptr.get(e.pointerId);if(!p)return;const n=[e.clientX,e.clientY];
+  if(ptr.size===1){moved+=Math.hypot(n[0]-p[0],n[1]-p[1]);if(moved>5){if(rec)rec.follow=false;V.x-=(n[0]-p[0])/V.k;V.y-=(n[1]-p[1])/V.k;clamp();hideTip();paint()}}
+  else if(ptr.size===2){const o=[...ptr].find(q=>q[0]!==e.pointerId)[1],d0=Math.hypot(p[0]-o[0],p[1]-o[1]),d1=Math.hypot(n[0]-o[0],n[1]-o[1]);
+    V.x-=(n[0]-p[0])/2/V.k;V.y-=(n[1]-p[1])/2/V.k;zoom(d1/Math.max(1,d0),(n[0]+o[0])/2,(n[1]+o[1])/2)}
+  ptr.set(e.pointerId,n)};
+const up=e=>{if(!ptr.delete(e.pointerId))return;paint();if(e.type==='pointerup'&&moved<=5&&!ptr.size){const t=performance.now();if(t-lastTap<300){zoom(2,e.clientX,e.clientY);lastTap=0}else{lastTap=t;tap(e.clientX,e.clientY)}}};
+cv.onpointerup=up;cv.onpointercancel=up;
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*(e.ctrlKey?.01:.0016)),e.clientX,e.clientY)},{passive:false});
+cv.onkeydown=e=>{const s=70/V.k,k={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,-s],ArrowDown:[0,s]}[e.key];
+  if(k){V.x+=k[0];V.y+=k[1];clamp();hideTip();paint();e.preventDefault()}else if(e.key==='+')zoom(1.5);else if(e.key==='-')zoom(1/1.5)};
+addEventListener('resize',size);
+addEventListener('claude:export',e=>e.detail.setRows('#list',walks.map(w=>({Datum:w.t?day(w.t):'',Längd:km(w.m),'Ny väg':km(w.fresh||0)}))));
+
+/* start */
+size();refresh();frame(HOME);
+fetch('skane.json').then(r=>r.json()).then(d=>{
+  layers=FILL.map(([k,c,fog=c])=>{const p=new Path2D(),soft=/^[hs]\d/.test(k);
+    for(const r of d[k]){const q=[];let a=0,b=0;for(let i=0;i<r.length;i+=2){a+=r[i];b+=r[i+1];q.push([a/1e5*KX,-b/1e5*KY])}
+      if(soft&&q.length>3){const m=(u,v)=>[(u[0]+v[0])/2,(u[1]+v[1])/2],n=q.length,s=m(q[n-1],q[0]);p.moveTo(...s);for(let i=0;i<n;i++)p.quadraticCurveTo(...q[i],...m(q[i],q[(i+1)%n]))}
+      else q.forEach((v,i)=>i?p.lineTo(...v):p.moveTo(...v));p.closePath()}
+    return {c,fog,p}});dirty=true;paint()}).catch(()=>toast('Kartbilden kunde inte läsas in. Ladda om sidan.'));
+document.fonts?.load('600 19px "Familjen Grotesk"').then(paint,()=>{});
+(async()=>{let l=await tx('readonly',s=>s.getAll());
+  if(!l?.length&&FS)try{l=fromBackup(JSON.parse((await FS.readFile(FILE)).data));if(l.length)await tx('readwrite',s=>{l.forEach(w=>s.put(w))})}catch(e){}
+  if(l?.length&&!demo){walks=[...l.map(live),...walks];refresh();fitAll()}
+  await resume()})();
+}
+</script>
+</body>
+</html>
